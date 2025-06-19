@@ -7,7 +7,8 @@ const activeChannels = new Map<
     host: string
     guest?: string
     timestamp: number
-    status: "waiting" | "active"
+    status: "waiting" | "active" | "occupied"
+    connections: number
   }
 >()
 
@@ -26,10 +27,10 @@ export async function POST(request: NextRequest) {
     const existingChannel = activeChannels.get(channelNumber)
 
     if (existingChannel) {
-      // Check if the channel is still active (within last 10 minutes)
+      // Check if the channel is still active (within last 15 minutes)
       const now = Date.now()
       const channelAge = now - existingChannel.timestamp
-      const maxAge = 10 * 60 * 1000 // 10 minutes
+      const maxAge = 15 * 60 * 1000 // 15 minutes
 
       if (channelAge < maxAge) {
         return NextResponse.json({
@@ -47,6 +48,7 @@ export async function POST(request: NextRequest) {
       host: username,
       timestamp: Date.now(),
       status: "waiting",
+      connections: 0,
     })
 
     return NextResponse.json({

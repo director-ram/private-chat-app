@@ -7,7 +7,8 @@ const activeChannels = new Map<
     host: string
     guest?: string
     timestamp: number
-    status: "waiting" | "active"
+    status: "waiting" | "active" | "occupied"
+    connections: number
   }
 >()
 
@@ -32,10 +33,10 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    // Check if channel is still active (within last 10 minutes)
+    // Check if channel is still active (within last 15 minutes)
     const now = Date.now()
     const channelAge = now - existingChannel.timestamp
-    const maxAge = 10 * 60 * 1000 // 10 minutes
+    const maxAge = 15 * 60 * 1000 // 15 minutes
 
     if (channelAge >= maxAge) {
       activeChannels.delete(channelNumber)
@@ -45,11 +46,19 @@ export async function POST(request: NextRequest) {
       })
     }
 
+    // Strict access control: Only allow if channel is in "waiting" status
+    if (existingChannel.status === "occupied" || existingChannel.connections >= 1) {
+      return NextResponse.json({
+        success: false,
+        message: "Channel not found or is currently occupied.",
+      })
+    }
+
     // Check if channel already has a guest
     if (existingChannel.guest) {
       return NextResponse.json({
         success: false,
-        message: "This channel already has two participants. Private channels only allow one host and one guest.",
+        message: "Channel not found.",
       })
     }
 
@@ -61,11 +70,12 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    // Add guest to the channel
+    // Add guest to the channel and mark as occupied
     activeChannels.set(channelNumber, {
       ...existingChannel,
       guest: username,
-      status: "active",
+      status: "occupied",
+      connections: 1,
       timestamp: now, // Update timestamp
     })
 
