@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { ArrowLeft, Send, Smile, ImageIcon, Heart, Crown, Users, Copy, Check, Wifi, WifiOff } from "lucide-react"
+import { ArrowLeft, Smile, ImageIcon, Heart, Crown, Users, Copy, Check, Wifi, WifiOff } from "lucide-react"
 import EmojiPicker from "@/components/emoji-picker"
 import GifPicker from "@/components/gif-picker"
 
@@ -78,7 +78,10 @@ export default function ChatPage() {
   // Update the polling function with better duplicate handling
   const pollMessages = async () => {
     try {
-      const response = await fetch(`/api/chat/${channel}?username=${encodeURIComponent(username)}`)
+      // Properly encode the username for URL
+      const encodedUsername = encodeURIComponent(username)
+      const response = await fetch(`/api/chat/${encodeURIComponent(channel)}?username=${encodedUsername}`)
+
       if (response.ok) {
         const serverData = await response.json()
 
@@ -153,7 +156,7 @@ export default function ChatPage() {
     }
   }
 
-  // Improved sendMessage function with better duplicate prevention
+  // Improved sendMessage function with proper encoding
   const sendMessage = async (content: string, type: "text" | "gif" | "emoji" = "text") => {
     if (!content.trim()) return
 
@@ -191,10 +194,19 @@ export default function ChatPage() {
     }
 
     try {
-      const response = await fetch(`/api/chat/${channel}`, {
+      // Prepare the request body with proper encoding
+      const requestBody = {
+        username: username,
+        content: content,
+        type: type,
+      }
+
+      const response = await fetch(`/api/chat/${encodeURIComponent(channel)}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, content, type }),
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+        },
+        body: JSON.stringify(requestBody),
       })
 
       if (response.ok) {
@@ -491,9 +503,7 @@ export default function ChatPage() {
                 onClick={handleSendMessage}
                 disabled={!newMessage.trim()}
                 className="bg-gradient-to-r from-red-500 to-pink-500 hover:from-red-600 hover:to-pink-600 text-white shadow-lg"
-              >
-                <Send className="h-4 w-4" />
-              </Button>
+              />
             </div>
           </CardContent>
         </Card>
