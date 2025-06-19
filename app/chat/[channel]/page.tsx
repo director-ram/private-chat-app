@@ -42,6 +42,14 @@ export default function ChatPage() {
   const username = searchParams.get("username") || "Anonymous"
   const role = searchParams.get("role") || "guest"
 
+  // Update page title when in chat
+  useEffect(() => {
+    document.title = `Love Chat - ${channel}`
+    return () => {
+      document.title = "Love Chat"
+    }
+  }, [channel])
+
   const copyChannelNumber = async () => {
     await navigator.clipboard.writeText(channel)
     setCopied(true)
@@ -89,12 +97,6 @@ export default function ChatPage() {
     }
   }, [channel, username, router])
 
-  useEffect(() => {
-    if (shouldAutoScroll && messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior: "smooth" })
-    }
-  }, [messages, shouldAutoScroll])
-
   const sendMessage = async (content: string, type: "text" | "gif" | "emoji" = "text") => {
     if (!content.trim()) return
 
@@ -136,9 +138,20 @@ export default function ChatPage() {
 
   const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
     const { scrollTop, scrollHeight, clientHeight } = event.currentTarget
-    const isAtBottom = scrollHeight - scrollTop - clientHeight < 50
+    // Only consider "at bottom" if within 10px of the actual bottom
+    const isAtBottom = scrollHeight - scrollTop - clientHeight < 10
     setShouldAutoScroll(isAtBottom)
   }
+
+  // Auto-scroll effect - only when shouldAutoScroll is true and there are new messages
+  useEffect(() => {
+    if (shouldAutoScroll && messagesEndRef.current) {
+      // Use a small delay to ensure DOM is updated
+      setTimeout(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
+      }, 50)
+    }
+  }, [messages.length, shouldAutoScroll]) // Only trigger on message count change
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-red-400 via-pink-500 to-rose-600 relative overflow-hidden">
@@ -217,8 +230,13 @@ export default function ChatPage() {
         {/* Messages */}
         <Card className="mx-4 flex-1 backdrop-blur-lg bg-white/95 border-0 shadow-xl ring-1 ring-red-200/50 overflow-hidden">
           <CardContent className="p-0 h-full flex flex-col">
-            <ScrollArea className="flex-1 p-4" ref={scrollAreaRef} onScrollCapture={handleScroll}>
-              <div className="space-y-4 min-h-0">
+            <ScrollArea
+              className="flex-1 p-4"
+              ref={scrollAreaRef}
+              onScrollCapture={handleScroll}
+              style={{ height: "100%" }}
+            >
+              <div className="space-y-4">
                 {messages.length === 0 ? (
                   <div className="text-center text-gray-500 py-8">
                     <div className="bg-gradient-to-r from-red-100 to-pink-100 p-6 rounded-2xl">
