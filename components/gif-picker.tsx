@@ -6,37 +6,87 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Search, Heart, Loader2 } from "lucide-react"
 
-// Enhanced mock GIF data with categories and search functionality
+// Enhanced mock GIF data with categories and search functionality - EXPANDED
 const mockGifCategories = {
   love: [
     "https://media.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif",
     "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif",
     "https://media.giphy.com/media/3o6Zt4HU9uwXmXSAuI/giphy.gif",
     "https://media.giphy.com/media/l0HlvtIPzPdt2usKs/giphy.gif",
+    "https://media.giphy.com/media/26BRBKqUiq586bRVm/giphy.gif",
+    "https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif",
+    "https://media.giphy.com/media/l0MYGb8Q5QXOwt3nW/giphy.gif",
+    "https://media.giphy.com/media/3o6ZtaO9BZHcOjmErm/giphy.gif",
   ],
   heart: [
     "https://media.giphy.com/media/3o7abAHdYvZdBNnGZq/giphy.gif",
     "https://media.giphy.com/media/l0MYGb8Q5QXOwt3nW/giphy.gif",
     "https://media.giphy.com/media/3o6ZtaO9BZHcOjmErm/giphy.gif",
     "https://media.giphy.com/media/l0HlR6eH8BMuDYawo/giphy.gif",
+    "https://media.giphy.com/media/26BRBKqUiq586bRVm/giphy.gif",
+    "https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif",
+    "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif",
+    "https://media.giphy.com/media/3o6Zt4HU9uwXmXSAuI/giphy.gif",
   ],
   kiss: [
     "https://media.giphy.com/media/M90mJvfWfd5mbUuULX/giphy.gif",
     "https://media.giphy.com/media/3o6fJ1BM7R2EBRDnxK/giphy.gif",
     "https://media.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif",
     "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif",
+    "https://media.giphy.com/media/26BRBKqUiq586bRVm/giphy.gif",
+    "https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif",
+    "https://media.giphy.com/media/l0MYGb8Q5QXOwt3nW/giphy.gif",
+    "https://media.giphy.com/media/3o6ZtaO9BZHcOjmErm/giphy.gif",
   ],
   cute: [
     "https://media.giphy.com/media/3o6ZtaO9BZHcOjmErm/giphy.gif",
     "https://media.giphy.com/media/l0HlR6eH8BMuDYawo/giphy.gif",
     "https://media.giphy.com/media/3o7abAHdYvZdBNnGZq/giphy.gif",
     "https://media.giphy.com/media/l0MYGb8Q5QXOwt3nW/giphy.gif",
+    "https://media.giphy.com/media/26BRBKqUiq586bRVm/giphy.gif",
+    "https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif",
+    "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif",
+    "https://media.giphy.com/media/3o6Zt4HU9uwXmXSAuI/giphy.gif",
   ],
   happy: [
     "https://media.giphy.com/media/3o6Zt4HU9uwXmXSAuI/giphy.gif",
     "https://media.giphy.com/media/l0HlvtIPzPdt2usKs/giphy.gif",
     "https://media.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif",
     "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif",
+    "https://media.giphy.com/media/26BRBKqUiq586bRVm/giphy.gif",
+    "https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif",
+    "https://media.giphy.com/media/l0MYGb8Q5QXOwt3nW/giphy.gif",
+    "https://media.giphy.com/media/3o6ZtaO9BZHcOjmErm/giphy.gif",
+  ],
+  romantic: [
+    "https://media.giphy.com/media/26BRBKqUiq586bRVm/giphy.gif",
+    "https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif",
+    "https://media.giphy.com/media/l0MYGb8Q5QXOwt3nW/giphy.gif",
+    "https://media.giphy.com/media/3o6ZtaO9BZHcOjmErm/giphy.gif",
+    "https://media.giphy.com/media/l0HlR6eH8BMuDYawo/giphy.gif",
+    "https://media.giphy.com/media/3o7abAHdYvZdBNnGZq/giphy.gif",
+    "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif",
+    "https://media.giphy.com/media/3o6Zt4HU9uwXmXSAuI/giphy.gif",
+  ],
+  flowers: [
+    "https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif",
+    "https://media.giphy.com/media/l0MYGb8Q5QXOwt3nW/giphy.gif",
+    "https://media.giphy.com/media/3o6ZtaO9BZHcOjmErm/giphy.gif",
+    "https://media.giphy.com/media/l0HlR6eH8BMuDYawo/giphy.gif",
+    "https://media.giphy.com/media/3o7abAHdYvZdBNnGZq/giphy.gif",
+    "https://media.giphy.com/media/26BRBKqUiq586bRVm/giphy.gif",
+    "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif",
+    "https://media.giphy.com/media/3o6Zt4HU9uwXmXSAuI/giphy.gif",
+  ],
+  celebration: [
+    "https://media.giphy.com/media/l0MYGb8Q5QXOwt3nW/giphy.gif",
+    "https://media.giphy.com/media/3o6ZtaO9BZHcOjmErm/giphy.gif",
+    "https://media.giphy.com/media/l0HlR6eH8BMuDYawo/giphy.gif",
+    "https://media.giphy.com/media/3o7abAHdYvZdBNnGZq/giphy.gif",
+    "https://media.giphy.com/media/26BRBKqUiq586bRVm/giphy.gif",
+    "https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif",
+    "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif",
+    "https://media.giphy.com/media/3o6Zt4HU9uwXmXSAuI/giphy.gif",
   ],
 }
 

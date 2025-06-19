@@ -12,12 +12,16 @@ import { ArrowLeft, Send, Smile, ImageIcon, Heart, Crown, Users, Copy, Check, Wi
 import EmojiPicker from "@/components/emoji-picker"
 import GifPicker from "@/components/gif-picker"
 
+// Add these imports at the top
+import { saveChatData, loadChatData } from "@/lib/cookies"
+
 interface Message {
   id: string
   username: string
   content: string
   type: "text" | "gif" | "emoji" | "system"
   timestamp: number
+  isLocal?: boolean // Add flag to track local messages
 }
 
 export default function ChatPage() {
@@ -37,6 +41,9 @@ export default function ChatPage() {
   const pollingRef = useRef<NodeJS.Timeout | null>(null)
   const [shouldAutoScroll, setShouldAutoScroll] = useState(true)
   const scrollAreaRef = useRef<HTMLDivElement>(null)
+  const [isDataLoaded, setIsDataLoaded] = useState(false)
+  // Add ref to track pending messages
+  const pendingMessagesRef = useRef<Set<string>>(new Set())
 
   const channel = params.channel as string
   const username = searchParams.get("username") || "Anonymous"
@@ -56,49 +63,132 @@ export default function ChatPage() {
     setTimeout(() => setCopied(false), 2000)
   }
 
-  // Polling function to get messages
+  // Improved duplicate detection function
+  const isDuplicateMessage = (newMsg: Message, existingMessages: Message[]) => {
+    return existingMessages.some(
+      (msg) =>
+        msg.id === newMsg.id ||
+        (msg.content === newMsg.content &&
+          msg.username === newMsg.username &&
+          msg.type === newMsg.type &&
+          Math.abs(msg.timestamp - newMsg.timestamp) < 5000), // Within 5 seconds
+    )
+  }
+
+  // Update the polling function with better duplicate handling
   const pollMessages = async () => {
     try {
       const response = await fetch(`/api/chat/${channel}?username=${encodeURIComponent(username)}`)
       if (response.ok) {
-        const data = await response.json()
-        setMessages(data.messages || [])
-        setParticipants(data.participants || [])
-        setHost(data.host || "")
+        const serverData = await response.json()
+
+        // Load cached data from cookies
+        const cachedData = loadChatData(channel)
+
+        let finalMessages = serverData.messages || []
+        let finalParticipants = serverData.participants || []
+        let finalHost = serverData.host || ""
+
+        // If we have cached data and server data is empty or older, use cached data
+        if (cachedData && (!serverData.messages || serverData.messages.length === 0)) {
+          finalMessages = cachedData.messages || []
+          finalParticipants = cachedData.participants || []
+          finalHost = cachedData.host || ""
+        } else if (cachedData && serverData.messages) {
+          // Merge cached and server messages with improved duplicate removal
+          const allMessages = [...(cachedData.messages || []), ...serverData.messages]
+          const uniqueMessages: Message[] = []
+
+          allMessages.forEach((message) => {
+            if (!isDuplicateMessage(message, uniqueMessages)) {
+              uniqueMessages.push(message)
+            }
+          })
+
+          // Sort by timestamp
+          finalMessages = uniqueMessages.sort((a, b) => a.timestamp - b.timestamp)
+
+          // Merge participants
+          const allParticipants = [...(cachedData.participants || []), ...serverData.participants]
+          finalParticipants = [...new Set(allParticipants)]
+
+          finalHost = serverData.host || cachedData.host || ""
+        }
+
+        // Remove local flags and clear pending messages that are now confirmed
+        finalMessages = finalMessages.map((msg) => {
+          if (msg.isLocal && pendingMessagesRef.current.has(msg.id)) {
+            pendingMessagesRef.current.delete(msg.id)
+            return { ...msg, isLocal: false }
+          }
+          return msg
+        })
+
+        setMessages(finalMessages)
+        setParticipants(finalParticipants)
+        setHost(finalHost)
         setIsConnected(true)
         setConnectionStatus("Connected")
+        setIsDataLoaded(true)
+
+        // Save merged data to cookies
+        saveChatData(channel, finalMessages, finalParticipants, finalHost)
       } else {
         throw new Error("Failed to fetch messages")
       }
     } catch (error) {
       console.error("Polling error:", error)
+
+      // If server fails, try to load from cookies
+      const cachedData = loadChatData(channel)
+      if (cachedData && !isDataLoaded) {
+        setMessages(cachedData.messages || [])
+        setParticipants(cachedData.participants || [])
+        setHost(cachedData.host || "")
+        setIsDataLoaded(true)
+      }
+
       setIsConnected(false)
-      setConnectionStatus("Connection lost")
+      setConnectionStatus("Connection lost - Using cached data")
     }
   }
 
-  // Start polling
-  useEffect(() => {
-    if (!channel || !username) {
-      router.push("/")
+  // Improved sendMessage function with better duplicate prevention
+  const sendMessage = async (content: string, type: "text" | "gif" | "emoji" = "text") => {
+    if (!content.trim()) return
+
+    // Create a unique message ID
+    const messageId = `local-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+
+    // Create the message object with local flag
+    const newMessage: Message = {
+      id: messageId,
+      username,
+      content,
+      type,
+      timestamp: Date.now(),
+      isLocal: true,
+    }
+
+    // Check if this message already exists (prevent double-clicking)
+    if (isDuplicateMessage(newMessage, messages)) {
       return
     }
 
-    // Initial load
-    pollMessages()
+    // Add to pending messages
+    pendingMessagesRef.current.add(messageId)
 
-    // Set up polling every 1 second
-    pollingRef.current = setInterval(pollMessages, 1000)
+    // Immediately add to local state
+    const updatedMessages = [...messages, newMessage]
+    setMessages(updatedMessages)
 
-    return () => {
-      if (pollingRef.current) {
-        clearInterval(pollingRef.current)
-      }
+    // Save to cookies immediately
+    saveChatData(channel, updatedMessages, participants, host)
+
+    // Clear input for text messages
+    if (type === "text") {
+      setNewMessage("")
     }
-  }, [channel, username, router])
-
-  const sendMessage = async (content: string, type: "text" | "gif" | "emoji" = "text") => {
-    if (!content.trim()) return
 
     try {
       const response = await fetch(`/api/chat/${channel}`, {
@@ -108,19 +198,65 @@ export default function ChatPage() {
       })
 
       if (response.ok) {
-        // Message will be picked up by polling
-        if (type === "text") {
-          setNewMessage("")
-        }
-        // Immediately poll for new messages
-        pollMessages()
+        // Message sent successfully, the next poll will handle the server response
+        // Remove from pending after a short delay
+        setTimeout(() => {
+          pendingMessagesRef.current.delete(messageId)
+        }, 3000)
       } else {
-        console.error("Failed to send message")
+        console.error("Failed to send message to server, but saved locally")
+        // Remove from pending if server fails
+        pendingMessagesRef.current.delete(messageId)
       }
     } catch (error) {
-      console.error("Failed to send message:", error)
+      console.error("Failed to send message to server:", error)
+      // Remove from pending if request fails
+      pendingMessagesRef.current.delete(messageId)
     }
   }
+
+  // Add cleanup when leaving the page
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      // Clear pending messages
+      pendingMessagesRef.current.clear()
+    }
+
+    window.addEventListener("beforeunload", handleBeforeUnload)
+
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload)
+    }
+  }, [channel])
+
+  // Load initial data from cookies on component mount
+  useEffect(() => {
+    if (!channel || !username) {
+      router.push("/")
+      return
+    }
+
+    // Try to load cached data first
+    const cachedData = loadChatData(channel)
+    if (cachedData) {
+      setMessages(cachedData.messages || [])
+      setParticipants(cachedData.participants || [])
+      setHost(cachedData.host || "")
+      setIsDataLoaded(true)
+    }
+
+    // Then start polling
+    pollMessages()
+
+    // Set up polling every 2 seconds
+    pollingRef.current = setInterval(pollMessages, 2000)
+
+    return () => {
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current)
+      }
+    }
+  }, [channel, username, router])
 
   const handleSendMessage = () => {
     sendMessage(newMessage)
@@ -265,7 +401,9 @@ export default function ChatPage() {
                           message.type === "system"
                             ? "bg-gradient-to-r from-red-100 to-pink-100 text-red-700 text-center text-sm font-medium"
                             : message.username === username
-                              ? "bg-gradient-to-r from-red-500 to-pink-500 text-white shadow-lg"
+                              ? `bg-gradient-to-r from-red-500 to-pink-500 text-white shadow-lg ${
+                                  message.isLocal ? "opacity-70" : ""
+                                }`
                               : "bg-gradient-to-r from-gray-100 to-gray-50 text-gray-800 shadow-md"
                         }`}
                       >
@@ -285,11 +423,14 @@ export default function ChatPage() {
                         )}
 
                         {message.type !== "system" && (
-                          <div className="text-xs opacity-70 mt-2">
-                            {new Date(message.timestamp).toLocaleTimeString([], {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
+                          <div className="text-xs opacity-70 mt-2 flex items-center justify-between">
+                            <span>
+                              {new Date(message.timestamp).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                            {message.isLocal && <span className="text-xs opacity-50 ml-2">Sending...</span>}
                           </div>
                         )}
                       </div>
