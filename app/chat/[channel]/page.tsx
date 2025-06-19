@@ -1,12 +1,14 @@
 "use client"
 
+import type React from "react"
+
 import { useEffect, useState, useRef } from "react"
 import { useParams, useSearchParams, useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { ArrowLeft, Send, Smile, ImageIcon, Heart, Crown, Users, Copy, Check } from "lucide-react"
+import { ArrowLeft, Send, Smile, ImageIcon, Heart, Crown, Users, Copy, Check, Wifi, WifiOff } from "lucide-react"
 import EmojiPicker from "@/components/emoji-picker"
 import GifPicker from "@/components/gif-picker"
 
@@ -28,8 +30,13 @@ export default function ChatPage() {
   const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const [showGifPicker, setShowGifPicker] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [connectionStatus, setConnectionStatus] = useState("Connecting...")
+  const [participants, setParticipants] = useState<string[]>([])
+  const [host, setHost] = useState<string>("")
   const messagesEndRef = useRef<HTMLDivElement>(null)
-  const eventSourceRef = useRef<EventSource | null>(null)
+  const pollingRef = useRef<NodeJS.Timeout | null>(null)
+  const [shouldAutoScroll, setShouldAutoScroll] = useState(true)
+  const scrollAreaRef = useRef<HTMLDivElement>(null)
 
   const channel = params.channel as string
   const username = searchParams.get("username") || "Anonymous"
@@ -41,57 +48,72 @@ export default function ChatPage() {
     setTimeout(() => setCopied(false), 2000)
   }
 
+  // Polling function to get messages
+  const pollMessages = async () => {
+    try {
+      const response = await fetch(`/api/chat/${channel}?username=${encodeURIComponent(username)}`)
+      if (response.ok) {
+        const data = await response.json()
+        setMessages(data.messages || [])
+        setParticipants(data.participants || [])
+        setHost(data.host || "")
+        setIsConnected(true)
+        setConnectionStatus("Connected")
+      } else {
+        throw new Error("Failed to fetch messages")
+      }
+    } catch (error) {
+      console.error("Polling error:", error)
+      setIsConnected(false)
+      setConnectionStatus("Connection lost")
+    }
+  }
+
+  // Start polling
   useEffect(() => {
     if (!channel || !username) {
       router.push("/")
       return
     }
 
-    // Connect to Server-Sent Events
-    const eventSource = new EventSource(
-      `/api/chat/${channel}/stream?username=${encodeURIComponent(username)}&role=${role}`,
-    )
-    eventSourceRef.current = eventSource
+    // Initial load
+    pollMessages()
 
-    eventSource.onopen = () => {
-      setIsConnected(true)
-    }
-
-    eventSource.onmessage = (event) => {
-      const data = JSON.parse(event.data)
-      if (data.type === "message") {
-        setMessages((prev) => [...prev, data.message])
-      } else if (data.type === "error") {
-        alert("Channel Not Found")
-        router.push("/")
-      }
-    }
-
-    eventSource.onerror = () => {
-      setIsConnected(false)
-    }
+    // Set up polling every 1 second
+    pollingRef.current = setInterval(pollMessages, 1000)
 
     return () => {
-      eventSource.close()
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current)
+      }
     }
-  }, [channel, username, role, router])
+  }, [channel, username, router])
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
-  }, [messages])
+    if (shouldAutoScroll && messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior: "smooth" })
+    }
+  }, [messages, shouldAutoScroll])
 
   const sendMessage = async (content: string, type: "text" | "gif" | "emoji" = "text") => {
     if (!content.trim()) return
 
     try {
-      await fetch(`/api/chat/${channel}/send`, {
+      const response = await fetch(`/api/chat/${channel}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, content, type }),
       })
 
-      if (type === "text") {
-        setNewMessage("")
+      if (response.ok) {
+        // Message will be picked up by polling
+        if (type === "text") {
+          setNewMessage("")
+        }
+        // Immediately poll for new messages
+        pollMessages()
+      } else {
+        console.error("Failed to send message")
       }
     } catch (error) {
       console.error("Failed to send message:", error)
@@ -110,6 +132,12 @@ export default function ChatPage() {
   const handleGifSelect = (gifUrl: string) => {
     sendMessage(gifUrl, "gif")
     setShowGifPicker(false)
+  }
+
+  const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    const { scrollTop, scrollHeight, clientHeight } = event.currentTarget
+    const isAtBottom = scrollHeight - scrollTop - clientHeight < 50
+    setShouldAutoScroll(isAtBottom)
   }
 
   return (
@@ -148,7 +176,7 @@ export default function ChatPage() {
                 <span className="bg-gradient-to-r from-red-600 via-pink-600 to-rose-600 bg-clip-text text-transparent">
                   Love Space #{channel}
                 </span>
-                {role === "host" ? (
+                {host === username ? (
                   <Crown className="h-4 w-4 text-yellow-500" />
                 ) : (
                   <Users className="h-4 w-4 text-pink-500" />
@@ -164,29 +192,42 @@ export default function ChatPage() {
                 </Button>
               </CardTitle>
 
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-4">
                 <div className="text-xs text-gray-700 text-center font-medium">
-                  You are the {role === "host" ? "Host" : "Guest"}
-                  {role === "host" && " 👑"}
+                  <div>
+                    You are {host === username ? "the Host" : "a Participant"} {host === username && "👑"}
+                  </div>
+                  <div className="text-pink-600">
+                    {participants.length} participant{participants.length !== 1 ? "s" : ""}
+                  </div>
                 </div>
-                <div className={`h-2 w-2 rounded-full ${isConnected ? "bg-green-500" : "bg-red-500"}`}></div>
-                <span className="text-xs text-gray-600">{isConnected ? "Connected" : "Disconnected"}</span>
+                <div className="flex items-center space-x-2">
+                  {isConnected ? (
+                    <Wifi className="h-4 w-4 text-green-500" />
+                  ) : (
+                    <WifiOff className="h-4 w-4 text-red-500" />
+                  )}
+                  <span className="text-xs text-gray-600">{connectionStatus}</span>
+                </div>
               </div>
             </div>
           </CardHeader>
         </Card>
 
         {/* Messages */}
-        <Card className="mx-4 flex-1 backdrop-blur-lg bg-white/95 border-0 shadow-xl ring-1 ring-red-200/50">
-          <CardContent className="p-0 h-full">
-            <ScrollArea className="h-full p-4">
-              <div className="space-y-4">
+        <Card className="mx-4 flex-1 backdrop-blur-lg bg-white/95 border-0 shadow-xl ring-1 ring-red-200/50 overflow-hidden">
+          <CardContent className="p-0 h-full flex flex-col">
+            <ScrollArea className="flex-1 p-4" ref={scrollAreaRef} onScrollCapture={handleScroll}>
+              <div className="space-y-4 min-h-0">
                 {messages.length === 0 ? (
                   <div className="text-center text-gray-500 py-8">
                     <div className="bg-gradient-to-r from-red-100 to-pink-100 p-6 rounded-2xl">
                       <Heart className="h-12 w-12 mx-auto mb-4 text-red-400" />
                       <p className="text-lg font-medium text-red-600">No messages yet</p>
                       <p className="text-sm text-red-500 mt-2">Start spreading the love! 💕</p>
+                      <p className="text-xs text-gray-600 mt-2">
+                        Share channel #{channel} with others to start chatting
+                      </p>
                     </div>
                   </div>
                 ) : (
@@ -289,7 +330,7 @@ export default function ChatPage() {
 
               <Button
                 onClick={handleSendMessage}
-                disabled={!newMessage.trim() || !isConnected}
+                disabled={!newMessage.trim()}
                 className="bg-gradient-to-r from-red-500 to-pink-500 hover:from-red-600 hover:to-pink-600 text-white shadow-lg"
               >
                 <Send className="h-4 w-4" />

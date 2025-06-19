@@ -70,13 +70,9 @@ export default function HomePage() {
       const data = await response.json()
 
       if (data.success) {
-        router.push(`/chat/${channelNumber}?username=${encodeURIComponent(username)}&role=guest`)
+        router.push(`/chat/${channelNumber}?username=${encodeURIComponent(username)}&role=participant`)
       } else {
-        if (data.message.includes("not found") || data.message.includes("occupied")) {
-          alert("Channel Not Found")
-        } else {
-          alert(data.message || "Failed to join channel")
-        }
+        alert(data.message || "Failed to join channel")
       }
     } catch (error) {
       alert("Channel Not Found")
@@ -254,7 +250,7 @@ export default function HomePage() {
               </div>
 
               <div className="text-xs text-red-600 text-center bg-red-50 p-3 rounded-lg border border-red-200">
-                💝 Create your private love space and share the code with someone special
+                💝 Create your private love space and share the code with others (up to 10 participants)
               </div>
             </TabsContent>
 
@@ -291,7 +287,7 @@ export default function HomePage() {
               </Button>
 
               <div className="text-xs text-pink-600 text-center bg-pink-50 p-3 rounded-lg border border-pink-200">
-                💕 Enter the love code shared by your special someone
+                💕 Enter the love code shared by someone special
               </div>
             </TabsContent>
           </Tabs>
