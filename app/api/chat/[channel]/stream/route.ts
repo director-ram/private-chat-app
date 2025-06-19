@@ -36,7 +36,7 @@ export async function GET(request: NextRequest, { params }: { params: { channel:
   const connections = channelConnections.get(channel)!
   const channelData = activeChannels.get(channel)
 
-  // Strict access control
+  // Verify user is authorized for this channel
   if (channelData) {
     const isAuthorized = channelData.host === username || channelData.guest === username
     if (!isAuthorized) {
@@ -55,38 +55,11 @@ export async function GET(request: NextRequest, { params }: { params: { channel:
         },
       )
     }
-
-    // Check connection limits - only allow 2 connections max (host + guest)
-    if (connections.size >= 2) {
-      return new Response(
-        `data: ${JSON.stringify({
-          type: "error",
-          message: "Channel is currently occupied.",
-        })}\n\n`,
-        {
-          status: 200,
-          headers: {
-            "Content-Type": "text/event-stream",
-            "Cache-Control": "no-cache",
-            Connection: "keep-alive",
-          },
-        },
-      )
-    }
   }
 
   const stream = new ReadableStream({
     start(controller: ReadableStreamDefaultController) {
       connections.add(controller)
-
-      // Update connection count
-      if (channelData) {
-        activeChannels.set(channel, {
-          ...channelData,
-          connections: connections.size,
-          status: connections.size >= 2 ? "occupied" : channelData.status,
-        })
-      }
 
       // Send existing messages
       const messages = channelMessages.get(channel) || []
@@ -104,8 +77,15 @@ export async function GET(request: NextRequest, { params }: { params: { channel:
         })}\n\n`,
       )
 
-      // If this is a guest joining, notify the host
-      if (role === "guest" && channelData) {
+      // If this is a guest joining, notify the host and update channel status
+      if (role === "guest" && channelData && channelData.status === "waiting") {
+        // Update channel to active status
+        activeChannels.set(channel, {
+          ...channelData,
+          status: "active",
+          timestamp: Date.now(),
+        })
+
         const joinMessage = {
           id: `system-${Date.now()}`,
           username: "System",
@@ -131,16 +111,6 @@ export async function GET(request: NextRequest, { params }: { params: { channel:
     },
     cancel(controller: ReadableStreamDefaultController) {
       connections.delete(controller)
-
-      // Update connection count
-      const channelData = activeChannels.get(channel)
-      if (channelData) {
-        activeChannels.set(channel, {
-          ...channelData,
-          connections: connections.size,
-          status: connections.size === 0 ? "waiting" : channelData.status,
-        })
-      }
 
       // If no more connections, clean up the channel after a delay
       if (connections.size === 0) {

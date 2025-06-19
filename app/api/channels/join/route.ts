@@ -46,22 +46,6 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    // Strict access control: Only allow if channel is in "waiting" status
-    if (existingChannel.status === "occupied" || existingChannel.connections >= 1) {
-      return NextResponse.json({
-        success: false,
-        message: "Channel not found or is currently occupied.",
-      })
-    }
-
-    // Check if channel already has a guest
-    if (existingChannel.guest) {
-      return NextResponse.json({
-        success: false,
-        message: "Channel not found.",
-      })
-    }
-
     // Check if user is trying to join their own hosted channel
     if (existingChannel.host === username) {
       return NextResponse.json({
@@ -70,18 +54,36 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    // Add guest to the channel and mark as occupied
-    activeChannels.set(channelNumber, {
-      ...existingChannel,
-      guest: username,
-      status: "occupied",
-      connections: 1,
-      timestamp: now, // Update timestamp
-    })
+    // Check if channel already has a guest (only allow one guest per channel)
+    if (existingChannel.guest && existingChannel.guest !== username) {
+      return NextResponse.json({
+        success: false,
+        message: "Channel not found.",
+      })
+    }
 
+    // Allow joining if:
+    // 1. Channel is in "waiting" status (no guest yet)
+    // 2. Or if this user was previously the guest (reconnection)
+    if (existingChannel.status === "waiting" || existingChannel.guest === username) {
+      // Add guest to the channel
+      activeChannels.set(channelNumber, {
+        ...existingChannel,
+        guest: username,
+        status: "active", // Change status to active when guest joins
+        timestamp: now, // Update timestamp
+      })
+
+      return NextResponse.json({
+        success: true,
+        message: "Successfully joined the channel!",
+      })
+    }
+
+    // If we reach here, channel is occupied by someone else
     return NextResponse.json({
-      success: true,
-      message: "Successfully joined the channel!",
+      success: false,
+      message: "Channel not found.",
     })
   } catch (error) {
     return NextResponse.json({

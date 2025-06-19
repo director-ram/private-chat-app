@@ -47,8 +47,7 @@ export async function POST(request: NextRequest) {
     activeChannels.set(channelNumber, {
       host: username,
       timestamp: Date.now(),
-      status: "waiting",
-      connections: 0,
+      status: "waiting", // Host is waiting for a guest
     })
 
     return NextResponse.json({
